@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StockPulse — Inventory Intelligence</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap');
+
+  :root{
+    --bg:#12161d;
+    --panel:#1a2029;
+    --panel-2:#212836;
+    --border:#2a3140;
+    --text:#e9edf3;
+    --muted:#8b93a3;
+    --amber:#e2a33d;
+    --amber-dim:#4a3a20;
+    --green:#3fa796;
+    --green-dim:#1c3733;
+    --red:#e0605f;
+    --red-dim:#3a2224;
+    --blue:#5b8def;
+    --radius:10px;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:'Inter',sans-serif; font-size:14px;
+  }
+  h1,h2,h3,.display{font-family:'Space Grotesk',sans-serif;}
+  .mono{font-family:'IBM Plex Mono',monospace;}
+  button{font-family:inherit; cursor:pointer;}
+  input,select{font-family:inherit;}
+  #app{min-height:100vh; display:flex; flex-direction:column;}
+
+  /* ---------- Auth screen ---------- */
+  .auth-wrap{flex:1; display:flex; min-height:100vh;}
+  .auth-hero{
+    flex:1.1; background:radial-gradient(circle at 20% 20%, #2a2115 0%, var(--bg) 55%), linear-gradient(160deg, #1c1710 0%, var(--bg) 60%);
+    display:flex; flex-direction:column; justify-content:center; padding:60px; position:relative; overflow:hidden;
+  }
+  .auth-hero::before{
+    content:''; position:absolute; width:420px; height:420px; border-radius:50%;
+    background:radial-gradient(circle, rgba(226,163,61,.14) 0%, transparent 70%);
+    top:-120px; right:-120px;
+  }
+  .hero-eyebrow{color:var(--amber); font-size:12.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; margin-bottom:14px;}
+  .hero-title{font-size:38px; font-weight:700; line-height:1.15; margin:0 0 16px 0; max-width:440px;}
+  .hero-sub{color:var(--muted); font-size:15px; line-height:1.6; max-width:420px; margin-bottom:34px;}
+  .hero-features{display:flex; flex-direction:column; gap:16px; max-width:420px;}
+  .hero-feature{display:flex; align-items:flex-start; gap:12px;}
+  .hero-feature-icon{
+    width:30px; height:30px; border-radius:8px; background:var(--amber-dim); color:var(--amber);
+    display:flex; align-items:center; justify-content:center; flex-shrink:0; font-size:14px; font-weight:700;
+  }
+  .hero-feature-text b{display:block; font-size:13.5px; font-weight:600; color:var(--text);}
+  .hero-feature-text span{font-size:12.5px; color:var(--muted); line-height:1.5;}
+  .auth-form-side{flex:1; display:flex; align-items:center; justify-content:center; padding:24px; min-width:380px;}
+  .auth-card{width:100%; max-width:380px; background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); padding:32px; box-shadow:0 20px 60px rgba(0,0,0,.35);}
+  @media(max-width:900px){ .auth-hero{display:none;} }
+  .brand{display:flex; align-items:center; gap:10px; margin-bottom:6px;}
+  .brand-mark{width:28px;height:28px;border-radius:6px;background:linear-gradient(135deg,var(--amber),var(--red)); flex-shrink:0;}
+  .brand-name{font-size:20px; font-weight:700; letter-spacing:-0.02em;}
+  .auth-sub{color:var(--muted); font-size:13px; margin-bottom:24px;}
+  .field{margin-bottom:14px;}
+  .field label{display:block; font-size:12px; color:var(--muted); margin-bottom:5px;}
+  .field input, .field select{
+    width:100%; padding:10px 12px; background:var(--panel-2); border:1px solid var(--border);
+    border-radius:7px; color:var(--text); font-size:14px;
+  }
+  .field input:focus, .field select:focus{outline:none; border-color:var(--amber);}
+  .btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:6px;
+    padding:10px 16px; border-radius:7px; border:1px solid transparent;
+    font-size:13px; font-weight:600; transition:opacity .15s;
+  }
+  .btn:hover{opacity:.88;}
+  .btn-primary{background:var(--amber); color:#211505; width:100%;}
+  .btn-ghost{background:transparent; border-color:var(--border); color:var(--text);}
+  .btn-danger{background:var(--red-dim); color:var(--red); border-color:var(--red);}
+  .btn-sm{padding:6px 10px; font-size:12px;}
+  .switch-link{margin-top:16px; text-align:center; font-size:13px; color:var(--muted);}
+  .switch-link a{color:var(--amber); text-decoration:none; cursor:pointer;}
+  .auth-error{background:var(--red-dim); color:var(--red); padding:8px 12px; border-radius:6px; font-size:12px; margin-bottom:14px;}
+
+  /* ---------- Shell ---------- */
+  .shell{display:flex; flex:1; min-height:100vh;}
+  .sidebar{
+    width:220px; flex-shrink:0; background:var(--panel); border-right:1px solid var(--border);
+    display:flex; flex-direction:column; padding:20px 14px;
+  }
+  .sidebar .brand{padding:0 6px 22px 6px; border-bottom:1px solid var(--border); margin-bottom:16px;}
+  .nav-item{
+    display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:7px;
+    color:var(--muted); font-size:13.5px; font-weight:500; margin-bottom:2px; cursor:pointer;
+  }
+  .nav-item:hover{background:var(--panel-2); color:var(--text);}
+  .nav-item.active{background:var(--amber-dim); color:var(--amber);}
+  .nav-icon{width:16px; text-align:center;}
+  .sidebar-footer{margin-top:auto; padding-top:14px; border-top:1px solid var(--border);}
+  .biz-name{font-size:12.5px; font-weight:600; color:var(--text);}
+  .biz-email{font-size:11px; color:var(--muted); margin-bottom:10px;}
+
+  .main{flex:1; padding:28px 34px; overflow-y:auto;}
+  .page-header{display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:22px; flex-wrap:wrap; gap:12px;}
+  .page-title{font-size:22px; font-weight:700; margin:0;}
+  .page-sub{color:var(--muted); font-size:13px; margin-top:4px;}
+
+  /* ---------- Stat cards ---------- */
+  .stat-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:14px; margin-bottom:26px;}
+  .stat-card{background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); padding:16px 18px; transition:transform .15s, border-color .15s;}
+  .stat-card:hover{transform:translateY(-2px); border-color:#3a4356;}
+  .stat-top{display:flex; align-items:center; justify-content:space-between;}
+  .stat-icon{width:30px; height:30px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:14px;}
+  .stat-icon.amber{background:var(--amber-dim); color:var(--amber);}
+  .stat-icon.red{background:var(--red-dim); color:var(--red);}
+  .stat-icon.green{background:var(--green-dim); color:var(--green);}
+  .stat-icon.blue{background:#1c2c46; color:var(--blue);}
+  .stat-label{font-size:11.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em;}
+  .stat-value{font-size:26px; font-weight:700; margin-top:6px; font-family:'Space Grotesk',sans-serif;}
+  .stat-value.amber{color:var(--amber);} .stat-value.red{color:var(--red);} .stat-value.green{color:var(--green);}
+
+  /* ---------- Gauge (signature element) ---------- */
+  .gauge-row{display:flex; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid var(--border);}
+  .gauge-row:last-child{border-bottom:none;}
+  .gauge-name{width:160px; flex-shrink:0; font-size:13px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .gauge-track{flex:1; height:8px; background:var(--panel-2); border-radius:5px; position:relative; overflow:visible;}
+  .gauge-fill{height:100%; border-radius:5px;}
+  .gauge-tick{position:absolute; top:-3px; width:2px; height:14px; background:var(--muted); opacity:.6;}
+  .gauge-num{width:110px; text-align:right; font-size:12px; color:var(--muted); flex-shrink:0;}
+  .badge{display:inline-block; padding:2px 8px; border-radius:20px; font-size:11px; font-weight:600;}
+  .badge-out{background:var(--red-dim); color:var(--red);}
+  .badge-low{background:var(--amber-dim); color:var(--amber);}
+  .badge-ok{background:var(--green-dim); color:var(--green);}
+
+  /* ---------- Panel / table ---------- */
+  .panel{background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); padding:20px; margin-bottom:20px;}
+  .panel-title{font-size:15px; font-weight:700; margin:0 0 14px 0;}
+  table{width:100%; border-collapse:collapse;}
+  th{text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); padding:8px 10px; border-bottom:1px solid var(--border);}
+  td{padding:10px; border-bottom:1px solid var(--border); font-size:13px;}
+  tr:last-child td{border-bottom:none;}
+  tbody tr{transition:background .12s;}
+  tbody tr:hover{background:var(--panel-2);}
+  .page-title-row{display:flex; align-items:center; gap:12px;}
+  .page-icon{width:38px; height:38px; border-radius:9px; background:var(--amber-dim); color:var(--amber); display:flex; align-items:center; justify-content:center; font-size:17px; flex-shrink:0;}
+  .empty-state{text-align:center; padding:46px 20px; color:var(--muted);}
+  .empty-state-icon{font-size:26px; margin-bottom:10px; opacity:.5;}
+  .toolbar{display:flex; gap:10px; margin-bottom:16px; flex-wrap:wrap;}
+  .toolbar input, .toolbar select{padding:8px 12px; background:var(--panel-2); border:1px solid var(--border); border-radius:7px; color:var(--text); font-size:13px;}
+  .row-actions{display:flex; gap:6px;}
+
+  /* ---------- Modal ---------- */
+  .modal-overlay{position:fixed; inset:0; background:rgba(10,12,16,.6); display:flex; align-items:center; justify-content:center; z-index:50; padding:20px;}
+  .modal{background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); padding:24px; width:100%; max-width:460px; max-height:90vh; overflow-y:auto;}
+  .modal h3{margin:0 0 16px 0;}
+  .form-grid{display:grid; grid-template-columns:1fr 1fr; gap:12px;}
+  .modal-actions{display:flex; gap:10px; margin-top:18px; justify-content:flex-end;}
+
+  /* ---------- Scan page ---------- */
+  .scan-box{display:flex; gap:20px; flex-wrap:wrap;}
+  .scan-panel{flex:1; min-width:280px;}
+  #video{width:100%; border-radius:var(--radius); background:#000; display:none;}
+  .scan-hint{color:var(--muted); font-size:12.5px; margin-top:10px; line-height:1.5;}
+  .scan-input-wrap input{width:100%; padding:14px; font-size:16px; background:var(--panel-2); border:1px solid var(--amber); border-radius:8px; color:var(--text);}
+  .match-card{margin-top:16px; padding:16px; background:var(--panel-2); border-radius:8px; border:1px solid var(--border);}
+  .qty-controls{display:flex; align-items:center; gap:10px; margin-top:10px;}
+  .qty-controls button{width:36px; height:36px; border-radius:8px; border:1px solid var(--border); background:var(--panel); color:var(--text); font-size:16px;}
+  .qty-controls .qty-val{font-size:18px; font-weight:700; min-width:36px; text-align:center;}
+
+  /* ---------- Restock ---------- */
+  .suggest-card{background:var(--panel); border:1px solid var(--border); border-left:3px solid var(--amber); border-radius:var(--radius); padding:16px 18px; margin-bottom:14px;}
+  .suggest-top{display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;}
+  .suggest-name{font-weight:700; font-size:14.5px;}
+  .suggest-meta{color:var(--muted); font-size:12px; margin-top:2px;}
+  .msg-box{background:var(--panel-2); border:1px dashed var(--border); border-radius:7px; padding:12px; margin-top:12px; font-size:12.5px; color:var(--text); white-space:pre-wrap; line-height:1.6;}
+
+  .toast{position:fixed; bottom:20px; right:20px; background:var(--panel-2); border:1px solid var(--green); color:var(--green); padding:10px 16px; border-radius:8px; font-size:13px; z-index:100; box-shadow:0 4px 20px rgba(0,0,0,.3);}
+  ::placeholder{color:var(--muted); opacity:.7;}
+  .mobile-topbar{display:none;}
+  @media(max-width:820px){
+    .shell{flex-direction:column;}
+    .sidebar{width:100%; flex-direction:row; align-items:center; padding:12px 16px; overflow-x:auto;}
+    .sidebar .brand{display:none;}
+    .sidebar-footer{display:none;}
+    .nav-item{flex-shrink:0;}
+    .main{padding:20px;}
+    .form-grid{grid-template-columns:1fr;}
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+/* =====================================================================
+   STOCKPULSE — Multi-tenant Inventory & Restock Assistant
+   Backend: Supabase (Postgres + Auth). Every tenant-scoped table is
+   protected by Row Level Security policies keyed to auth.jwt() ->
+   user_metadata -> tenant_id, so one business can never read or write
+   another business's rows, even if someone tampers with the client code.
+   ===================================================================== */
+
+const SUPABASE_URL = 'https://gbvqpckrnzblxkvogyrg.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_H4Irxl-3_wsXDS2wfT8D2w_FPg3Hff2';
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+let session = null; // { tenantId, businessName, email }
+let state = {
+  page: 'dashboard',
+  inventory: [],
+  sales: [],
+  settings: { leadTimeDays: 7, bufferDays: 14 },
+  scanBuffer: '',
+  scanBufferTimer: null,
+  cameraStream: null,
+  matchedItem: null,
+  editingItem: null,
+  search: '',
+  filter: 'all'
+};
+
+const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4);
+const emailKey = (email) => 'em_' + email.trim().toLowerCase().replace(/[^a-z0-9]/g,'_');
+const money = (n) => '₹' + Number(n||0).toLocaleString('en-IN');
+const escapeHtml = (s) => (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---- DB <-> app-shape mapping (items table uses snake_case) ---- */
+function dbToItem(row){
+  return {
+    id: row.id, name: (row.name && row.name.trim()) ? row.name : 'Unnamed item', sku: row.sku||'', barcode: row.barcode||'', category: row.category||'',
+    stock: row.stock, reorderPoint: row.reorder_point, maxStock: row.max_stock||undefined,
+    price: Number(row.price)||0, cost: Number(row.cost)||0,
+    supplierName: row.supplier_name||'', supplierContact: row.supplier_contact||'',
+    markedOutOfStock: row.website_visible === false, updatedAt: row.updated_at
+  };
+}
+function findCol(row, ...names){
+  const keys = Object.keys(row);
+  for(const want of names){
+    const hit = keys.find(k => k.trim().toLowerCase() === want.toLowerCase());
+    if(hit !== undefined) return row[hit];
+  }
+  return undefined;
+}
+function itemToDb(it){
+  return {
+    tenant_id: session.tenantId, name: it.name, sku: it.sku||null, barcode: it.barcode||null,
+    category: it.category||null, stock: it.stock, reorder_point: it.reorderPoint,
+    max_stock: it.maxStock||null, price: it.price, cost: it.cost,
+    supplier_name: it.supplierName||null, supplier_contact: it.supplierContact||null,
+    website_visible: !it.markedOutOfStock, updated_at: new Date().toISOString()
+  };
+}
+
+function toast(msg){
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(()=>t.remove(), 2400);
+}
+
+/* ---------------- Auth ---------------- */
+
+let authMode = 'login';
+let authError = '';
+
+function renderAuth(){
+  const isLogin = authMode === 'login';
+  document.getElementById('app').innerHTML = `
+    <div class="auth-wrap">
+      <div class="auth-hero">
+        <div class="hero-eyebrow">Inventory intelligence for growing retailers</div>
+        <h1 class="hero-title">Know what's running out before your customer does.</h1>
+        <div class="hero-sub">Scan stock, catch shortages early, and get a supplier message written for you — all from one dashboard built for real shops, not spreadsheets.</div>
+        <div class="hero-features">
+          <div class="hero-feature"><div class="hero-feature-icon">✓</div><div class="hero-feature-text"><b>Scan with your phone or a scanner</b><span>Camera or hardware barcode scanning — count stock in seconds.</span></div></div>
+          <div class="hero-feature"><div class="hero-feature-icon">✓</div><div class="hero-feature-text"><b>Restock messages, written for you</b><span>Sales-based suggestions with a ready-to-send supplier message.</span></div></div>
+          <div class="hero-feature"><div class="hero-feature-icon">✓</div><div class="hero-feature-text"><b>Your data, always exportable</b><span>One-click Excel import/export — never locked in.</span></div></div>
+        </div>
+      </div>
+      <div class="auth-form-side">
+        <div class="auth-card">
+          <div class="brand"><div class="brand-mark"></div><div class="brand-name">StockPulse</div></div>
+          <div class="auth-sub">${isLogin ? 'Log in to your inventory dashboard' : 'Set up your business in under a minute'}</div>
+          ${authError ? `<div class="auth-error">${escapeHtml(authError)}</div>` : ''}
+          <form id="authForm">
+            ${!isLogin ? `<div class="field"><label>Business name</label><input id="f_biz" required placeholder="e.g. Sharma General Store"></div>` : ''}
+            <div class="field"><label>Email</label><input id="f_email" type="email" required placeholder="you@business.com"></div>
+            <div class="field"><label>Password</label><input id="f_pass" type="password" required placeholder="••••••••" minlength="4"></div>
+            <button class="btn btn-primary" type="submit">${isLogin ? 'Log in' : 'Create account'}</button>
+          </form>
+          <div class="switch-link">
+            ${isLogin ? `New here? <a id="toSignup">Create a business account</a>` : `Already have an account? <a id="toLogin">Log in</a>`}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  document.getElementById('authForm').addEventListener('submit', handleAuthSubmit);
+  const su = document.getElementById('toSignup'); if(su) su.onclick = () => { authMode='signup'; authError=''; renderAuth(); };
+  const li = document.getElementById('toLogin'); if(li) li.onclick = () => { authMode='login'; authError=''; renderAuth(); };
+}
+
+async function handleAuthSubmit(e){
+  e.preventDefault();
+  const submitBtn = e.target.querySelector('button[type="submit"]');
+  submitBtn.disabled = true; submitBtn.textContent = 'Please wait…';
+  const email = document.getElementById('f_email').value.trim();
+  const pass = document.getElementById('f_pass').value;
+
+  try{
+    if(authMode === 'signup'){
+      const biz = document.getElementById('f_biz').value.trim();
+      // 1. Create the tenant (business) row first.
+      const { data: tenant, error: tErr } = await supabase.from('tenants')
+        .insert({ business_name: biz }).select().single();
+      if(tErr) throw tErr;
+
+      // 2. Create the auth user, tagging it with this tenant's id so RLS
+      //    policies (auth.jwt() -> user_metadata -> tenant_id) can match it.
+      const { data: authData, error: aErr } = await supabase.auth.signUp({
+        email, password: pass,
+        options: { data: { tenant_id: tenant.id, business_name: biz } }
+      });
+      if(aErr) throw aErr;
+      if(!authData.session){
+        authError = 'Account created — check your email to confirm, then log in.';
+        authMode = 'login'; renderAuth(); return;
+      }
+      session = { tenantId: tenant.id, businessName: biz, email };
+    } else {
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password: pass });
+      if(error) throw error;
+      const meta = data.user.user_metadata || {};
+      session = { tenantId: meta.tenant_id, businessName: meta.business_name || 'Your business', email };
+    }
+    await loadTenantData();
+    state.page = 'dashboard';
+    renderApp();
+  } catch(err){
+    authError = err.message || 'Something went wrong. Please try again.';
+    renderAuth();
+  }
+}
+
+async function loadTenantData(){
+  const tid = session.tenantId;
+  const [{ data: items }, { data: sales }, { data: tenantRow }] = await Promise.all([
+    supabase.from('items').select('*').eq('tenant_id', tid).order('created_at'),
+    supabase.from('sales_log').select('*').eq('tenant_id', tid),
+    supabase.from('tenants').select('lead_time_days,buffer_days,business_name').eq('id', tid).single()
+  ]);
+  state.inventory = (items||[]).map(dbToItem);
+  state.sales = (sales||[]).map(s => ({ id:s.id, itemId:s.item_id, qty:s.qty, date:s.sold_at }));
+  state.settings = { leadTimeDays: tenantRow?.lead_time_days ?? 7, bufferDays: tenantRow?.buffer_days ?? 14 };
+  if(tenantRow?.business_name) session.businessName = tenantRow.business_name;
+}
+async function saveSettings(){
+  await supabase.from('tenants').update({
+    lead_time_days: state.settings.leadTimeDays, buffer_days: state.settings.bufferDays
+  }).eq('id', session.tenantId);
+}
+
+async function logout(){ await supabase.auth.signOut(); session = null; state.page='dashboard'; renderAuth(); }
+
+async function restoreSession(){
+  const { data } = await supabase.auth.getSession();
+  if(data.session){
+    const meta = data.session.user.user_metadata || {};
+    if(meta.tenant_id){
+      session = { tenantId: meta.tenant_id, businessName: meta.business_name || 'Your business', email: data.session.user.email };
+      await loadTenantData();
+      renderApp();
+      return true;
+    }
+  }
+  return false;
+}
+
+/* ---------------- Derived data / stock logic ---------------- */
+
+function velocityFor(itemId){
+  const cutoff = Date.now() - 30*24*60*60*1000;
+  const qty = state.sales.filter(s => s.itemId === itemId && new Date(s.date).getTime() >= cutoff)
+                          .reduce((a,s)=>a+s.qty, 0);
+  return qty / 30;
+}
+function statusFor(item){
+  if(item.stock <= 0) return 'out';
+  if(item.stock <= item.reorderPoint) return 'low';
+  return 'ok';
+}
+function restockSuggestions(){
+  const { leadTimeDays=7, bufferDays=14 } = state.settings;
+  return state.inventory.map(item => {
+    const v = velocityFor(item.id);
+    const daysLeft = v > 0 ? item.stock / v : (item.stock <=0 ? 0 : Infinity);
+    const needsRestock = item.stock <= item.reorderPoint || daysLeft < leadTimeDays;
+    const suggestedQty = Math.max(1, Math.ceil(v * (leadTimeDays + bufferDays)) - item.stock);
+    return { item, velocity:v, daysLeft, needsRestock, suggestedQty };
+  }).filter(r => r.needsRestock)
+    .sort((a,b) => a.daysLeft - b.daysLeft);
+}
+function bestSellers(){
+  const totals = {};
+  state.sales.forEach(s => { totals[s.itemId] = (totals[s.itemId]||0) + s.qty; });
+  return Object.entries(totals).map(([itemId,qty]) => ({ item: state.inventory.find(i=>i.id===itemId), qty }))
+    .filter(x=>x.item).sort((a,b)=>b.qty-a.qty).slice(0,6);
+}
+
+/* ---------------- Shell / Nav ---------------- */
+
+const NAV = [
+  { id:'dashboard', label:'Dashboard', icon:'◆' },
+  { id:'inventory', label:'Inventory', icon:'▤' },
+  { id:'scan', label:'Scan Stock', icon:'▣' },
+  { id:'restock', label:'Restock Suggestions', icon:'▲' },
+  { id:'import', label:'Import / Export', icon:'⇅' },
+  { id:'settings', label:'Settings', icon:'⚙' },
+];
+
+function renderApp(){
+  if(!session){ renderAuth(); return; }
+  document.getElementById('app').innerHTML = `
+    <div class="shell">
+      <div class="sidebar">
+        <div class="brand"><div class="brand-mark"></div><div class="brand-name">StockPulse</div></div>
+        ${NAV.map(n => `<div class="nav-item ${state.page===n.id?'active':''}" data-page="${n.id}"><span class="nav-icon">${n.icon}</span>${n.label}</div>`).join('')}
+        <div class="sidebar-footer">
+          <div class="biz-name">${escapeHtml(session.businessName)}</div>
+          <div class="biz-email">${escapeHtml(session.email)}</div>
+          <button class="btn btn-ghost btn-sm" id="logoutBtn" style="width:100%;">Log out</button>
+        </div>
+      </div>
+      <div class="main" id="mainContent"></div>
+    </div>
+  `;
+  document.querySelectorAll('.nav-item').forEach(el => el.onclick = () => { state.page = el.dataset.page; renderApp(); });
+  document.getElementById('logoutBtn').onclick = logout;
+  renderPage();
+}
+
+function renderPage(){
+  const el = document.getElementById('mainContent');
+  if(state.page==='dashboard') el.innerHTML = pageDashboard();
+  else if(state.page==='inventory') el.innerHTML = pageInventory();
+  else if(state.page==='scan') el.innerHTML = pageScan();
+  else if(state.page==='restock') el.innerHTML = pageRestock();
+  else if(state.page==='import') el.innerHTML = pageImportExport();
+  else if(state.page==='settings') el.innerHTML = pageSettings();
+  bindPageEvents();
+}
+
+/* ---------------- Dashboard ---------------- */
+
+function pageDashboard(){
+  const total = state.inventory.length;
+  const out = state.inventory.filter(i=>statusFor(i)==='out').length;
+  const low = state.inventory.filter(i=>statusFor(i)==='low').length;
+  const value = state.inventory.reduce((a,i)=>a+(i.stock*(i.cost||0)),0);
+  const attention = state.inventory.filter(i=>statusFor(i)!=='ok')
+    .sort((a,b)=>a.stock-b.stock).slice(0,8);
+  const sellers = bestSellers();
+
+  return `
+    <div class="page-header">
+      <div class="page-title-row"><div class="page-icon">◆</div><div><h1 class="page-title">Dashboard</h1><div class="page-sub">Live overview of ${escapeHtml(session.businessName)}'s stock</div></div></div>
+    </div>
+    <div class="stat-grid">
+      <div class="stat-card"><div class="stat-top"><div class="stat-label">Total SKUs</div><div class="stat-icon blue">▤</div></div><div class="stat-value">${total}</div></div>
+      <div class="stat-card"><div class="stat-top"><div class="stat-label">Out of stock</div><div class="stat-icon red">✕</div></div><div class="stat-value red">${out}</div></div>
+      <div class="stat-card"><div class="stat-top"><div class="stat-label">Low stock</div><div class="stat-icon amber">▲</div></div><div class="stat-value amber">${low}</div></div>
+      <div class="stat-card"><div class="stat-top"><div class="stat-label">Inventory value</div><div class="stat-icon green">₹</div></div><div class="stat-value green">${money(value)}</div></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Needs attention</div>
+      ${attention.length ? attention.map(i => gaugeRow(i)).join('') : `<div class="empty-state"><div class="empty-state-icon">✓</div>Nothing needs attention right now. Add items in Inventory to get started.</div>`}
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Top sellers (last recorded sales)</div>
+      ${sellers.length ? `<table><thead><tr><th>Item</th><th>Units sold</th><th>Current stock</th></tr></thead><tbody>
+        ${sellers.map(s=>`<tr><td>${escapeHtml(s.item.name)}</td><td>${s.qty}</td><td>${s.item.stock}</td></tr>`).join('')}
+      </tbody></table>` : `<div class="empty-state"><div class="empty-state-icon">▤</div>No sales recorded yet. Log sales from the Scan Stock page.</div>`}
+    </div>
+  `;
+}
+
+function gaugeRow(item){
+  const max = item.maxStock || Math.max(item.reorderPoint*3, item.stock, 10);
+  const pct = Math.min(100, (item.stock/max)*100);
+  const rpPct = Math.min(100, (item.reorderPoint/max)*100);
+  const st = statusFor(item);
+  const color = st==='out' ? 'var(--red)' : st==='low' ? 'var(--amber)' : 'var(--green)';
+  const badge = st==='out' ? '<span class="badge badge-out">Out of stock</span>' : st==='low' ? '<span class="badge badge-low">Low stock</span>' : '<span class="badge badge-ok">In stock</span>';
+  return `
+    <div class="gauge-row">
+      <div class="gauge-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
+      <div class="gauge-track">
+        <div class="gauge-fill" style="width:${pct}%; background:${color};"></div>
+        <div class="gauge-tick" style="left:${rpPct}%;"></div>
+      </div>
+      <div class="gauge-num">${item.stock} / ${badge}</div>
+    </div>
+  `;
+}
+
+/* ---------------- Inventory ---------------- */
+
+function pageInventory(){
+  let items = state.inventory;
+  if(state.search) items = items.filter(i => (i.name+i.sku+i.barcode+i.category).toLowerCase().includes(state.search.toLowerCase()));
+  if(state.filter!=='all') items = items.filter(i => statusFor(i)===state.filter);
+
+  return `
+    <div class="page-header">
+      <div class="page-title-row"><div class="page-icon">▤</div><div><h1 class="page-title">Inventory</h1><div class="page-sub">${state.inventory.length} items tracked</div></div></div>
+      <button class="btn btn-primary" id="addItemBtn">+ Add item</button>
+    </div>
+    <div class="toolbar">
+      <input id="searchInput" placeholder="Search name, SKU, barcode..." value="${escapeHtml(state.search)}">
+      <select id="filterSelect">
+        <option value="all" ${state.filter==='all'?'selected':''}>All statuses</option>
+        <option value="out" ${state.filter==='out'?'selected':''}>Out of stock</option>
+        <option value="low" ${state.filter==='low'?'selected':''}>Low stock</option>
+        <option value="ok" ${state.filter==='ok'?'selected':''}>In stock</option>
+      </select>
+    </div>
+    <div class="panel">
+      ${items.length ? `<table><thead><tr>
+        <th>Item</th><th>SKU</th><th>Category</th><th>Stock</th><th>Reorder pt</th><th>Price</th><th>Status</th><th>Website</th><th></th>
+      </tr></thead><tbody>
+        ${items.map(i => `<tr>
+          <td>${escapeHtml(i.name)}</td>
+          <td class="mono">${escapeHtml(i.sku||'—')}</td>
+          <td>${escapeHtml(i.category||'—')}</td>
+          <td>${i.stock}</td>
+          <td>${i.reorderPoint}</td>
+          <td>${money(i.price)}</td>
+          <td>${statusBadge(statusFor(i))}</td>
+          <td><button class="btn btn-ghost btn-sm toggleWebsiteBtn" data-id="${i.id}">${i.markedOutOfStock ? 'Marked OOS' : 'Visible'}</button></td>
+          <td class="row-actions">
+            <button class="btn btn-ghost btn-sm editItemBtn" data-id="${i.id}">Edit</button>
+            <button class="btn btn-danger btn-sm deleteItemBtn" data-id="${i.id}">Delete</button>
+          </td>
+        </tr>`).join('')}
+      </tbody></table>` : `<div class="empty-state"><div class="empty-state-icon">▤</div>No items match. Try adding your first item.</div>`}
+    </div>
+  `;
+}
+function statusBadge(st){
+  if(st==='out') return '<span class="badge badge-out">Out of stock</span>';
+  if(st==='low') return '<span class="badge badge-low">Low stock</span>';
+  return '<span class="badge badge-ok">In stock</span>';
+}
+
+function itemModal(item){
+  const isEdit = !!item;
+  const it = item || { name:'', sku:'', barcode:'', category:'', stock:0, reorderPoint:5, maxStock:'', price:0, cost:0, supplierName:'', supplierContact:'' };
+  return `
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal">
+      <h3>${isEdit ? 'Edit item' : 'Add item'}</h3>
+      <form id="itemForm">
+        <div class="field"><label>Item name</label><input id="m_name" required value="${escapeHtml(it.name)}"></div>
+        <div class="form-grid">
+          <div class="field"><label>SKU</label><input id="m_sku" value="${escapeHtml(it.sku)}"></div>
+          <div class="field"><label>Barcode</label><input id="m_barcode" value="${escapeHtml(it.barcode)}"></div>
+          <div class="field"><label>Category</label><input id="m_category" value="${escapeHtml(it.category)}"></div>
+          <div class="field"><label>Current stock</label><input id="m_stock" type="number" min="0" value="${it.stock}"></div>
+          <div class="field"><label>Reorder point</label><input id="m_reorder" type="number" min="0" value="${it.reorderPoint}"></div>
+          <div class="field"><label>Max shelf stock</label><input id="m_max" type="number" min="0" value="${it.maxStock||''}"></div>
+          <div class="field"><label>Sell price</label><input id="m_price" type="number" min="0" value="${it.price}"></div>
+          <div class="field"><label>Cost price</label><input id="m_cost" type="number" min="0" value="${it.cost}"></div>
+          <div class="field"><label>Supplier name</label><input id="m_supname" value="${escapeHtml(it.supplierName)}"></div>
+          <div class="field"><label>Supplier contact</label><input id="m_supcontact" value="${escapeHtml(it.supplierContact)}"></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="modalCancel">Cancel</button>
+          <button type="submit" class="btn btn-primary">${isEdit ? 'Save changes' : 'Add item'}</button>
+        </div>
+      </form>
+    </div>
+  </div>`;
+}
+
+function openItemModal(item){
+  document.body.insertAdjacentHTML('beforeend', itemModal(item));
+  document.getElementById('modalCancel').onclick = closeModal;
+  document.getElementById('modalOverlay').addEventListener('click', (e)=>{ if(e.target.id==='modalOverlay') closeModal(); });
+  document.getElementById('itemForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    submitBtn.disabled = true; submitBtn.textContent = 'Saving…';
+    const data = {
+      name: document.getElementById('m_name').value.trim(),
+      sku: document.getElementById('m_sku').value.trim(),
+      barcode: document.getElementById('m_barcode').value.trim(),
+      category: document.getElementById('m_category').value.trim(),
+      stock: Number(document.getElementById('m_stock').value)||0,
+      reorderPoint: Number(document.getElementById('m_reorder').value)||0,
+      maxStock: Number(document.getElementById('m_max').value)||undefined,
+      price: Number(document.getElementById('m_price').value)||0,
+      cost: Number(document.getElementById('m_cost').value)||0,
+      supplierName: document.getElementById('m_supname').value.trim(),
+      supplierContact: document.getElementById('m_supcontact').value.trim(),
+      markedOutOfStock: item ? item.markedOutOfStock : false
+    };
+    try{
+      if(item){
+        const { error } = await supabase.from('items').update(itemToDb(data)).eq('id', item.id);
+        if(error) throw error;
+        Object.assign(item, data);
+      } else {
+        const { data: row, error } = await supabase.from('items').insert(itemToDb(data)).select().single();
+        if(error) throw error;
+        state.inventory.push(dbToItem(row));
+      }
+      closeModal();
+      renderPage();
+      toast(item ? 'Item updated' : 'Item added');
+    } catch(err){
+      submitBtn.disabled = false; submitBtn.textContent = item ? 'Save changes' : 'Add item';
+      toast('Error: ' + (err.message || 'could not save item'));
+    }
+  });
+}
+function closeModal(){ const m = document.getElementById('modalOverlay'); if(m) m.remove(); }
+
+function bindPageEvents(){
+  if(state.page==='inventory'){
+    document.getElementById('addItemBtn').onclick = () => openItemModal(null);
+    document.getElementById('searchInput').oninput = (e) => { state.search = e.target.value; renderPage(); };
+    document.getElementById('filterSelect').onchange = (e) => { state.filter = e.target.value; renderPage(); };
+    document.querySelectorAll('.editItemBtn').forEach(b => b.onclick = () => openItemModal(state.inventory.find(i=>i.id===b.dataset.id)));
+    document.querySelectorAll('.deleteItemBtn').forEach(b => b.onclick = async () => {
+      if(!confirm('Delete this item?')) return;
+      const { error } = await supabase.from('items').delete().eq('id', b.dataset.id);
+      if(error){ toast('Error: ' + error.message); return; }
+      state.inventory = state.inventory.filter(i=>i.id!==b.dataset.id);
+      renderPage(); toast('Item deleted');
+    });
+    document.querySelectorAll('.toggleWebsiteBtn').forEach(b => b.onclick = async () => {
+      const it = state.inventory.find(i=>i.id===b.dataset.id);
+      const newVal = !it.markedOutOfStock;
+      const { error } = await supabase.from('items').update({ website_visible: !newVal }).eq('id', it.id);
+      if(error){ toast('Error: ' + error.message); return; }
+      it.markedOutOfStock = newVal;
+      renderPage();
+      toast(it.markedOutOfStock ? 'Marked out of stock on website' : 'Marked visible on website');
+    });
+  }
+  if(state.page==='scan') bindScanEvents();
+  if(state.page==='restock') bindRestockEvents();
+  if(state.page==='import') bindImportEvents();
+  if(state.page==='settings') bindSettingsEvents();
+}
+
+/* ---------------- Scan Stock ---------------- */
+
+function pageScan(){
+  return `
+    <div class="page-header">
+      <div class="page-title-row"><div class="page-icon">▣</div><div><h1 class="page-title">Scan Stock</h1><div class="page-sub">Use a camera, a handheld hardware scanner, or type the barcode</div></div></div>
+    </div>
+    <div class="scan-box">
+      <div class="panel scan-panel">
+        <div class="panel-title">Camera scan</div>
+        <video id="video" autoplay muted playsinline></video>
+        <button class="btn btn-primary" id="cameraToggle" style="margin-top:10px;">Start camera</button>
+        <div class="scan-hint">Camera scanning uses your browser's built-in barcode detector (works on Chrome/Edge desktop &amp; Android). If unsupported, use a hardware scanner or manual entry.</div>
+      </div>
+      <div class="panel scan-panel">
+        <div class="panel-title">Hardware scanner / manual entry</div>
+        <div class="scan-input-wrap">
+          <input id="scanInput" placeholder="Click here, then scan or type barcode + Enter" autofocus>
+        </div>
+        <div class="scan-hint">A USB/Bluetooth barcode scanner types the code and presses Enter automatically — just keep focus on this field.</div>
+        <div id="matchArea"></div>
+      </div>
+    </div>
+  `;
+}
+
+function bindScanEvents(){
+  const input = document.getElementById('scanInput');
+  input.focus();
+  input.addEventListener('keydown', (e) => {
+    if(e.key === 'Enter'){ e.preventDefault(); handleScannedCode(input.value.trim()); input.value=''; }
+  });
+
+  const camBtn = document.getElementById('cameraToggle');
+  camBtn.onclick = toggleCamera;
+}
+
+async function toggleCamera(){
+  const video = document.getElementById('video');
+  const btn = document.getElementById('cameraToggle');
+  if(state.cameraStream){
+    state.cameraStream.getTracks().forEach(t=>t.stop());
+    state.cameraStream = null; video.style.display='none'; btn.textContent='Start camera';
+    return;
+  }
+  if(!('BarcodeDetector' in window)){
+    toast('Camera barcode detection is not supported in this browser. Use the scanner input or manual entry instead.');
+    return;
+  }
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    state.cameraStream = stream;
+    video.srcObject = stream; video.style.display='block'; btn.textContent='Stop camera';
+    const detector = new BarcodeDetector({ formats:['ean_13','ean_8','upc_a','upc_e','code_128','code_39','qr_code'] });
+    const loop = async () => {
+      if(!state.cameraStream) return;
+      try{
+        const codes = await detector.detect(video);
+        if(codes.length){
+          handleScannedCode(codes[0].rawValue);
+          state.cameraStream.getTracks().forEach(t=>t.stop());
+          state.cameraStream = null; video.style.display='none'; btn.textContent='Start camera';
+          return;
+        }
+      }catch(err){}
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }catch(err){
+    toast('Could not access camera: ' + err.message);
+  }
+}
+
+function handleScannedCode(code){
+  if(!code) return;
+  const item = state.inventory.find(i => i.barcode === code || i.sku === code);
+  const area = document.getElementById('matchArea');
+  if(!item){
+    area.innerHTML = `
+      <div class="match-card">
+        <div>No item matches barcode <span class="mono">${escapeHtml(code)}</span>.</div>
+        <button class="btn btn-primary btn-sm" id="createFromScan" style="margin-top:10px;">Add as new item</button>
+      </div>`;
+    document.getElementById('createFromScan').onclick = () => openItemModal({ barcode: code });
+    return;
+  }
+  area.innerHTML = `
+    <div class="match-card">
+      <div style="font-weight:700;">${escapeHtml(item.name)}</div>
+      <div class="scan-hint">Current stock: <b>${item.stock}</b> &nbsp;|&nbsp; SKU: ${escapeHtml(item.sku||'—')}</div>
+      <div class="qty-controls">
+        <button id="qtyMinus">−</button>
+        <div class="qty-val" id="qtyVal">1</div>
+        <button id="qtyPlus">+</button>
+        <button class="btn btn-primary btn-sm" id="logSale" style="margin-left:10px;">Log sale (−stock)</button>
+        <button class="btn btn-ghost btn-sm" id="logReceive">Log received (+stock)</button>
+      </div>
+    </div>`;
+  let qty = 1;
+  const qtyVal = document.getElementById('qtyVal');
+  document.getElementById('qtyMinus').onclick = () => { qty = Math.max(1, qty-1); qtyVal.textContent = qty; };
+  document.getElementById('qtyPlus').onclick = () => { qty = qty+1; qtyVal.textContent = qty; };
+  document.getElementById('logSale').onclick = async () => {
+    const newStock = Math.max(0, item.stock - qty);
+    const { error: e1 } = await supabase.from('items').update({ stock: newStock }).eq('id', item.id);
+    const { error: e2 } = await supabase.from('sales_log').insert({
+      tenant_id: session.tenantId, item_id: item.id, qty, source: 'scan'
+    });
+    if(e1 || e2){ toast('Error logging sale: ' + (e1||e2).message); return; }
+    item.stock = newStock;
+    state.sales.push({ id: uid(), itemId: item.id, qty, date: new Date().toISOString() });
+    toast(`Logged sale of ${qty} × ${item.name}`);
+    handleScannedCode(code);
+  };
+  document.getElementById('logReceive').onclick = async () => {
+    const newStock = item.stock + qty;
+    const { error: e1 } = await supabase.from('items').update({ stock: newStock }).eq('id', item.id);
+    const { error: e2 } = await supabase.from('stock_adjustments').insert({
+      tenant_id: session.tenantId, item_id: item.id, delta: qty, reason: 'received'
+    });
+    if(e1 || e2){ toast('Error logging receipt: ' + (e1||e2).message); return; }
+    item.stock = newStock;
+    toast(`Received ${qty} × ${item.name}`);
+    handleScannedCode(code);
+  };
+}
+
+/* ---------------- Restock suggestions ---------------- */
+
+function pageRestock(){
+  const suggestions = restockSuggestions();
+  return `
+    <div class="page-header">
+      <div class="page-title-row"><div class="page-icon">▲</div><div><h1 class="page-title">Restock Suggestions</h1><div class="page-sub">Based on sales velocity, reorder points, and your lead time settings</div></div></div>
+    </div>
+    ${suggestions.length ? suggestions.map(s => restockCard(s)).join('') : `<div class="panel empty-state"><div class="empty-state-icon">✓</div>Nothing needs restocking right now. Suggestions appear automatically as stock runs low or sells fast.</div>`}
+  `;
+}
+function restockCard(s){
+  const { item, velocity, daysLeft, suggestedQty } = s;
+  const msg = buildRestockMessage(item, velocity, suggestedQty);
+  return `
+    <div class="suggest-card" data-id="${item.id}">
+      <div class="suggest-top">
+        <div>
+          <div class="suggest-name">${escapeHtml(item.name)} ${statusBadge(statusFor(item))}</div>
+          <div class="suggest-meta">${item.stock} in stock · selling ~${velocity.toFixed(1)}/day · ${isFinite(daysLeft) ? Math.max(0,Math.floor(daysLeft)) + ' days of stock left' : 'no recent sales data'}</div>
+        </div>
+        <div><b>Suggested reorder: ${suggestedQty} units</b></div>
+      </div>
+      <div class="msg-box">${escapeHtml(msg)}</div>
+      <div class="modal-actions" style="justify-content:flex-start; margin-top:10px;">
+        <button class="btn btn-ghost btn-sm copyMsgBtn" data-id="${item.id}">Copy message</button>
+      </div>
+    </div>`;
+}
+function buildRestockMessage(item, velocity, qty){
+  const supplier = item.supplierName || 'Supplier';
+  return `Hi ${supplier},
+
+We need to restock "${item.name}" (SKU: ${item.sku||'N/A'}).
+Current stock: ${item.stock} units — selling roughly ${velocity.toFixed(1)} units/day.
+Please send ${qty} units within ${state.settings.leadTimeDays} days to avoid a stockout.
+
+Thanks,
+${session.businessName}`;
+}
+function bindRestockEvents(){
+  document.querySelectorAll('.copyMsgBtn').forEach(b => b.onclick = () => {
+    const card = b.closest('.suggest-card');
+    const text = card.querySelector('.msg-box').textContent;
+    navigator.clipboard?.writeText(text).then(()=>toast('Message copied — paste it to your supplier'))
+      .catch(()=>toast('Could not copy automatically — select and copy the message manually'));
+  });
+}
+
+/* ---------------- Import / Export ---------------- */
+
+function pageImportExport(){
+  return `
+    <div class="page-header">
+      <div class="page-title-row"><div class="page-icon">⇅</div><div><h1 class="page-title">Import / Export</h1><div class="page-sub">Move data in and out as an Excel spreadsheet</div></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">Export current inventory</div>
+      <div class="scan-hint" style="margin-bottom:12px;">Downloads an .xlsx file with every tracked item and its stock levels.</div>
+      <button class="btn btn-primary" id="exportBtn">Export to Excel</button>
+    </div>
+    <div class="panel">
+      <div class="panel-title">Import from Excel</div>
+      <div class="scan-hint" style="margin-bottom:12px;">Columns expected: Name, SKU, Barcode, Category, Stock, ReorderPoint, Price, Cost, SupplierName, SupplierContact. Items are matched by SKU (or Barcode) — existing items are updated, new ones are added.</div>
+      <input type="file" id="importFile" accept=".xlsx,.xls,.csv">
+    </div>
+  `;
+}
+function bindImportEvents(){
+  document.getElementById('exportBtn').onclick = () => {
+    const rows = state.inventory.map(i => ({
+      Name:i.name, SKU:i.sku, Barcode:i.barcode, Category:i.category, Stock:i.stock,
+      ReorderPoint:i.reorderPoint, Price:i.price, Cost:i.cost, SupplierName:i.supplierName, SupplierContact:i.supplierContact
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Inventory');
+    XLSX.writeFile(wb, `${session.businessName.replace(/[^a-z0-9]/gi,'_')}_inventory.xlsx`);
+    toast('Inventory exported');
+  };
+  document.getElementById('importFile').onchange = async (e) => {
+    const file = e.target.files[0];
+    if(!file) return;
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type:'array' });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws);
+    let added=0, updated=0, failed=0;
+    for(const r of rows){
+      const sku = String(findCol(r,'SKU')||'').trim();
+      const barcode = String(findCol(r,'Barcode')||'').trim();
+      const existing = state.inventory.find(i => (sku && i.sku===sku) || (barcode && i.barcode===barcode));
+      const data = {
+        name: String(findCol(r,'Name','Item Name','Product Name','Item','Product')||'').trim() || 'Unnamed item',
+        sku, barcode, category: String(findCol(r,'Category')||'').trim(),
+        stock: Number(findCol(r,'Stock','Qty','Quantity'))||0,
+        reorderPoint: Number(findCol(r,'ReorderPoint','Reorder Point'))||0,
+        price: Number(findCol(r,'Price'))||0, cost: Number(findCol(r,'Cost'))||0,
+        supplierName: String(findCol(r,'SupplierName','Supplier Name','Supplier')||'').trim(),
+        supplierContact: String(findCol(r,'SupplierContact','Supplier Contact')||'').trim(),
+        markedOutOfStock: existing ? existing.markedOutOfStock : false
+      };
+      if(existing){
+        const { error } = await supabase.from('items').update(itemToDb(data)).eq('id', existing.id);
+        if(error){ failed++; continue; }
+        Object.assign(existing, data); updated++;
+      } else {
+        const { data: row, error } = await supabase.from('items').insert(itemToDb(data)).select().single();
+        if(error){ failed++; continue; }
+        state.inventory.push(dbToItem(row)); added++;
+      }
+    }
+    renderPage();
+    toast(`Import complete: ${added} added, ${updated} updated${failed?`, ${failed} failed`:''}`);
+  };
+}
+
+/* ---------------- Settings ---------------- */
+
+function pageSettings(){
+  return `
+    <div class="page-header">
+      <div class="page-title-row"><div class="page-icon">⚙</div><div><h1 class="page-title">Settings</h1><div class="page-sub">Tune restock behavior for ${escapeHtml(session.businessName)}</div></div></div>
+    </div>
+    <div class="panel" style="max-width:420px;">
+      <div class="field"><label>Supplier lead time (days)</label><input id="s_lead" type="number" min="1" value="${state.settings.leadTimeDays}"></div>
+      <div class="field"><label>Safety buffer (days of extra stock to order)</label><input id="s_buffer" type="number" min="0" value="${state.settings.bufferDays}"></div>
+      <button class="btn btn-primary" id="saveSettingsBtn">Save settings</button>
+    </div>
+  `;
+}
+function bindSettingsEvents(){
+  document.getElementById('saveSettingsBtn').onclick = async () => {
+    state.settings.leadTimeDays = Number(document.getElementById('s_lead').value)||7;
+    state.settings.bufferDays = Number(document.getElementById('s_buffer').value)||14;
+    await saveSettings();
+    toast('Settings saved');
+  };
+}
+
+/* ---------------- Boot ---------------- */
+(async () => {
+  try{
+    if(typeof window.supabase === 'undefined'){
+      throw new Error('Supabase library failed to load — check your internet connection and refresh.');
+    }
+    const restored = await restoreSession();
+    if(!restored) renderAuth();
+  } catch(err){
+    document.getElementById('app').innerHTML = `
+      <div style="min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; color:#e9edf3; font-family:sans-serif;">
+        <div style="max-width:420px; text-align:center;">
+          <div style="font-size:20px; font-weight:700; margin-bottom:10px;">Couldn't start StockPulse</div>
+          <div style="color:#8b93a3; font-size:14px; margin-bottom:16px;">${err.message || 'Something went wrong loading the app.'}</div>
+          <button onclick="location.reload()" style="padding:10px 18px; background:#e2a33d; border:none; border-radius:7px; color:#211505; font-weight:600; cursor:pointer;">Reload</button>
+        </div>
+      </div>`;
+    console.error('StockPulse boot error:', err);
+  }
+})();
+</script>
+</body>
+</html>
